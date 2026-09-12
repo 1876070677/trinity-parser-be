@@ -15,6 +15,9 @@ export class Contributor {
   @Column({ type: 'varchar', length: 500, nullable: true })
   description: string | null;
 
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  part: string | null;
+
   @Column({ type: 'varchar', length: 255, nullable: true })
   imgUrl: string | null;
 }

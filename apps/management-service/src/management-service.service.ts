@@ -14,6 +14,7 @@ export interface CreateContributorPayload {
   name: string;
   role: ContributorRole;
   description?: string | null;
+  part?: string | null;
   imgUrl?: string | null;
 }
 
@@ -21,6 +22,7 @@ export interface UpdateContributorPayload {
   name?: string;
   role?: ContributorRole;
   description?: string | null;
+  part?: string | null;
   imgUrl?: string;
   removeImage?: boolean;
 }
@@ -153,6 +155,7 @@ export class ManagementServiceService implements OnModuleInit, OnModuleDestroy {
       name: data.name,
       role: data.role,
       description: data.description ?? null,
+      part: data.part ?? null,
       imgUrl: data.imgUrl ?? null,
     });
     const saved = await this.contributorRepository.save(contributor);
@@ -180,6 +183,7 @@ export class ManagementServiceService implements OnModuleInit, OnModuleDestroy {
     if (data.name !== undefined) existing.name = data.name;
     if (data.role !== undefined) existing.role = data.role;
     if (data.description !== undefined) existing.description = data.description;
+    if (data.part !== undefined) existing.part = data.part;
 
     if (data.removeImage) {
       existing.imgUrl = null;

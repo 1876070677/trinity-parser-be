@@ -580,6 +580,7 @@ export class ApiGatewayController {
         name: body.name,
         role: body.role,
         description: body.description ?? null,
+        part: body.part ?? null,
         imgUrl,
       }),
     );
@@ -608,6 +609,7 @@ export class ApiGatewayController {
     if (body.name !== undefined) payload.name = body.name;
     if (body.role !== undefined) payload.role = body.role;
     if (body.description !== undefined) payload.description = body.description;
+    if (body.part !== undefined) payload.part = body.part;
     if (newImgUrl !== undefined) {
       payload.imgUrl = newImgUrl;
     } else if (removeImage) {

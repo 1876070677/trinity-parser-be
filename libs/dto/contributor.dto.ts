@@ -24,6 +24,11 @@ export class CreateContributorDto {
   @IsString()
   @MaxLength(500)
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  part?: string;
 }
 
 export class UpdateContributorDto {
@@ -41,6 +46,11 @@ export class UpdateContributorDto {
   @IsString()
   @MaxLength(500)
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  part?: string;
 }
 
 export interface ContributorItem {
@@ -48,6 +58,7 @@ export interface ContributorItem {
   name: string;
   role: ContributorRole;
   description: string | null;
+  part: string | null;
   imgUrl: string | null;
 }
 
