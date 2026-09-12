@@ -5,13 +5,17 @@ import {
   Get,
   Inject,
   Param,
+  Patch,
   Post,
   Query,
   Res,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { Kafka } from 'kafkajs';
 import { lastValueFrom } from 'rxjs';
@@ -31,7 +35,16 @@ import {
   CreateAdminPostDto,
   ListPostsDto,
   ListPostsResponseDto,
+  CreateContributorDto,
+  UpdateContributorDto,
+  ContributorItem,
+  ListContributorsResponseDto,
 } from '@libs/dto';
+import {
+  contributorImageMulterOptions,
+  contributorImgUrl,
+  deleteContributorImageFile,
+} from './config/contributor-image.config';
 
 @Controller()
 export class ApiGatewayController {
@@ -59,6 +72,10 @@ export class ApiGatewayController {
       'management.validateSession',
       'management.getShtmYyyy',
       'management.setShtmYyyy',
+      'management.listContributors',
+      'management.createContributor',
+      'management.updateContributor',
+      'management.deleteContributor',
     ];
     const parsingTopics = ['parsing.subjectInfo', 'parsing.grade'];
     const boardTopics = [
@@ -531,6 +548,111 @@ export class ApiGatewayController {
     );
 
     res.json(result);
+  }
+
+  // 기여자 목록 조회 (공개)
+  @Get('api/contributor')
+  async listContributors(): Promise<ListContributorsResponseDto> {
+    return lastValueFrom(
+      this.managementClient.send<ListContributorsResponseDto>(
+        'management.listContributors',
+        {},
+      ),
+    );
+  }
+
+  // 기여자 생성 (관리자 전용, admin.html에서만 호출)
+  @UseGuards(ManagementAuthGuard)
+  @Post('api/mng/contributor')
+  @UseInterceptors(FileInterceptor('image', contributorImageMulterOptions))
+  async createContributor(
+    @Body() body: CreateContributorDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const imgUrl = file ? contributorImgUrl(file.filename) : null;
+
+    const result = await lastValueFrom(
+      this.managementClient.send<{
+        success: boolean;
+        contributor?: ContributorItem;
+      }>('management.createContributor', {
+        name: body.name,
+        role: body.role,
+        description: body.description ?? null,
+        imgUrl,
+      }),
+    );
+
+    if (!result.success && imgUrl) {
+      await deleteContributorImageFile(imgUrl);
+    }
+
+    res.json(result);
+  }
+
+  // 기여자 수정 (관리자 전용, admin.html에서만 호출)
+  @UseGuards(ManagementAuthGuard)
+  @Patch('api/mng/contributor/:id')
+  @UseInterceptors(FileInterceptor('image', contributorImageMulterOptions))
+  async updateContributor(
+    @Param('id') id: string,
+    @Body() body: UpdateContributorDto & { removeImage?: string },
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const newImgUrl = file ? contributorImgUrl(file.filename) : undefined;
+    const removeImage = !newImgUrl && body.removeImage === 'true';
+
+    const payload: Record<string, unknown> = { id };
+    if (body.name !== undefined) payload.name = body.name;
+    if (body.role !== undefined) payload.role = body.role;
+    if (body.description !== undefined) payload.description = body.description;
+    if (newImgUrl !== undefined) {
+      payload.imgUrl = newImgUrl;
+    } else if (removeImage) {
+      payload.removeImage = true;
+    }
+
+    const result = await lastValueFrom(
+      this.managementClient.send<{
+        success: boolean;
+        contributor?: ContributorItem;
+        previousImgUrl?: string | null;
+      }>('management.updateContributor', payload),
+    );
+
+    if (result.success) {
+      if (result.previousImgUrl) {
+        await deleteContributorImageFile(result.previousImgUrl);
+      }
+    } else if (newImgUrl) {
+      // DB 업데이트 실패 시 새로 저장한 파일 정리
+      await deleteContributorImageFile(newImgUrl);
+    }
+
+    res.json({ success: result.success, contributor: result.contributor });
+  }
+
+  // 기여자 삭제 (관리자 전용, admin.html에서만 호출)
+  @UseGuards(ManagementAuthGuard)
+  @Delete('api/mng/contributor/:id')
+  async deleteContributor(
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await lastValueFrom(
+      this.managementClient.send<{ success: boolean; imgUrl?: string | null }>(
+        'management.deleteContributor',
+        { id },
+      ),
+    );
+
+    if (result.success) {
+      await deleteContributorImageFile(result.imgUrl);
+    }
+
+    res.json({ success: result.success });
   }
 
   // samlRequest, samlResponse, csrf를 제외한 쿠키 추출

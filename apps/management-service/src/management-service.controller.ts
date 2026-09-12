@@ -1,7 +1,12 @@
 import { Controller, OnModuleInit } from '@nestjs/common';
-import { EventPattern, MessagePattern } from '@nestjs/microservices';
+import { EventPattern, MessagePattern, Payload } from '@nestjs/microservices';
 import { Kafka } from 'kafkajs';
-import { ManagementServiceService } from './management-service.service';
+import { ContributorItem, ListContributorsResponseDto } from '@libs/dto';
+import {
+  ManagementServiceService,
+  CreateContributorPayload,
+  UpdateContributorPayload,
+} from './management-service.service';
 
 @Controller()
 export class ManagementServiceController implements OnModuleInit {
@@ -13,6 +18,10 @@ export class ManagementServiceController implements OnModuleInit {
     'management.validateSession',
     'management.getShtmYyyy',
     'management.setShtmYyyy',
+    'management.listContributors',
+    'management.createContributor',
+    'management.updateContributor',
+    'management.deleteContributor',
   ];
 
   constructor(
@@ -103,5 +112,40 @@ export class ManagementServiceController implements OnModuleInit {
       data.shtm,
       data.yyyy,
     );
+  }
+
+  // 기여자 목록 조회
+  @MessagePattern('management.listContributors')
+  async listContributors(): Promise<ListContributorsResponseDto> {
+    return this.managementServiceService.listContributors();
+  }
+
+  // 기여자 생성 (관리자 전용)
+  @MessagePattern('management.createContributor')
+  async createContributor(
+    @Payload() data: CreateContributorPayload,
+  ): Promise<{ success: boolean; contributor?: ContributorItem }> {
+    return this.managementServiceService.createContributor(data);
+  }
+
+  // 기여자 수정 (관리자 전용)
+  @MessagePattern('management.updateContributor')
+  async updateContributor(
+    @Payload() data: UpdateContributorPayload & { id: string },
+  ): Promise<{
+    success: boolean;
+    contributor?: ContributorItem;
+    previousImgUrl?: string | null;
+  }> {
+    const { id, ...rest } = data;
+    return this.managementServiceService.updateContributor(id, rest);
+  }
+
+  // 기여자 삭제 (관리자 전용)
+  @MessagePattern('management.deleteContributor')
+  async deleteContributor(
+    @Payload() data: { id: string },
+  ): Promise<{ success: boolean; imgUrl?: string | null }> {
+    return this.managementServiceService.deleteContributor(data.id);
   }
 }

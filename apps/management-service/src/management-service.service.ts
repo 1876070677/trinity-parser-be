@@ -1,9 +1,37 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import Redis, { Redis as RedisClient } from 'ioredis';
 import { randomUUID } from 'crypto';
+import { Contributor } from './entities/contributor.entity';
+import {
+  ContributorItem,
+  ContributorRole,
+  ListContributorsResponseDto,
+} from '@libs/dto';
+
+export interface CreateContributorPayload {
+  name: string;
+  role: ContributorRole;
+  description?: string | null;
+  imgUrl?: string | null;
+}
+
+export interface UpdateContributorPayload {
+  name?: string;
+  role?: ContributorRole;
+  description?: string | null;
+  imgUrl?: string;
+  removeImage?: boolean;
+}
 
 @Injectable()
 export class ManagementServiceService implements OnModuleInit, OnModuleDestroy {
+  constructor(
+    @InjectRepository(Contributor)
+    private readonly contributorRepository: Repository<Contributor>,
+  ) {}
+
   private redis: RedisClient;
 
   private readonly LOGIN_COUNT_KEY = 'stats:login:count';
@@ -109,5 +137,77 @@ export class ManagementServiceService implements OnModuleInit, OnModuleDestroy {
     await this.redis.set(this.YYYY_KEY, yyyy);
     console.log(`Set shtm: ${shtm}, yyyy: ${yyyy}`);
     return { success: true };
+  }
+
+  async listContributors(): Promise<ListContributorsResponseDto> {
+    const data = await this.contributorRepository.find({
+      order: { name: 'ASC' },
+    });
+    return { data };
+  }
+
+  async createContributor(
+    data: CreateContributorPayload,
+  ): Promise<{ success: boolean; contributor?: ContributorItem }> {
+    const contributor = this.contributorRepository.create({
+      name: data.name,
+      role: data.role,
+      description: data.description ?? null,
+      imgUrl: data.imgUrl ?? null,
+    });
+    const saved = await this.contributorRepository.save(contributor);
+    return { success: true, contributor: saved };
+  }
+
+  async updateContributor(
+    id: string,
+    data: UpdateContributorPayload,
+  ): Promise<{
+    success: boolean;
+    contributor?: ContributorItem;
+    previousImgUrl?: string | null;
+  }> {
+    const existing = await this.contributorRepository.findOne({
+      where: { id },
+    });
+    if (!existing) {
+      return { success: false };
+    }
+
+    const previousImgUrl = existing.imgUrl;
+    let imgUrlChanged = false;
+
+    if (data.name !== undefined) existing.name = data.name;
+    if (data.role !== undefined) existing.role = data.role;
+    if (data.description !== undefined) existing.description = data.description;
+
+    if (data.removeImage) {
+      existing.imgUrl = null;
+      imgUrlChanged = previousImgUrl !== null;
+    } else if (data.imgUrl !== undefined) {
+      existing.imgUrl = data.imgUrl;
+      imgUrlChanged = data.imgUrl !== previousImgUrl;
+    }
+
+    const saved = await this.contributorRepository.save(existing);
+    return {
+      success: true,
+      contributor: saved,
+      previousImgUrl: imgUrlChanged ? previousImgUrl : null,
+    };
+  }
+
+  async deleteContributor(
+    id: string,
+  ): Promise<{ success: boolean; imgUrl?: string | null }> {
+    const existing = await this.contributorRepository.findOne({
+      where: { id },
+    });
+    if (!existing) {
+      return { success: false };
+    }
+
+    await this.contributorRepository.delete({ id });
+    return { success: true, imgUrl: existing.imgUrl };
   }
 }

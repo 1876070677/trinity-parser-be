@@ -91,6 +91,7 @@ services:
       - ./tsconfig.json:/app/tsconfig.json
       - ./tsconfig.build.json:/app/tsconfig.build.json
       - ./nest-cli.json:/app/nest-cli.json
+      - ${CONTRIBUTOR_IMG_DIR:-/var/trinity/contributor-images}:/app/uploads/contributors
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -127,6 +128,11 @@ services:
       KAFKA_BROKER: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: trinity
     volumes:
       - ./apps/management-service:/app/apps/management-service
       - ./libs:/app/libs
@@ -137,6 +143,8 @@ services:
       kafka-init:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
 
