@@ -16,13 +16,12 @@ export class ChatCleanupService {
 
   @Cron('0 0 4 * * *', { timeZone: 'Asia/Seoul' })
   async cleanup(): Promise<void> {
-    const cutoff = new Date(
-      Date.now() - this.retentionDays * 24 * 60 * 60 * 1000,
-    );
     try {
-      const deleted = await this.chatService.deleteOlderThan(cutoff);
+      const deleted = await this.chatService.deleteOlderThanDays(
+        this.retentionDays,
+      );
       this.logger.log(
-        `채팅 메시지 정리: ${deleted}건 삭제 (기준: ${cutoff.toISOString()}, 보관 ${this.retentionDays}일)`,
+        `채팅 메시지 정리: ${deleted}건 삭제 (보관 ${this.retentionDays}일)`,
       );
     } catch (error) {
       this.logger.error('채팅 메시지 정리 실패', error);

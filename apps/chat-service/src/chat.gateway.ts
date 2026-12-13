@@ -5,6 +5,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -14,6 +15,7 @@ import { AuthService } from '@libs/auth';
 import { ChatService, MAX_CONTENT_LENGTH } from './chat.service';
 import {
   ChatAck,
+  ChatConnectErrorData,
   ChatHistoryRequest,
   ChatHistoryResponse,
   ChatMessageItem,
@@ -36,7 +38,9 @@ const GLOBAL_ROOM = 'global';
 const PRESENCE_DEBOUNCE_MS = 1000;
 
 @WebSocketGateway({ namespace: '/chat' })
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(ChatGateway.name);
   private readonly expiryTimers = new Map<string, NodeJS.Timeout>();
   private presenceTimer: NodeJS.Timeout | null = null;
@@ -54,35 +58,52 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly chatService: ChatService,
   ) {}
 
-  // handshake 시 액세스 토큰 검증: io('/chat', { auth: { token } })
+  // handshake 단계에서 액세스 토큰 검증: io('/chat', { auth: { token } })
+  // 실패 시 연결 자체가 성립하지 않고 클라이언트는 connect_error로 사유를 받음
+  afterInit(server: Namespace): void {
+    server.use((socket: ChatSocket, next) => {
+      const token = this.extractToken(socket);
+      const payload = token ? this.authService.verifyToken(token) : null;
+
+      // typ: 'access'인 토큰만 허용 (로그인 티켓, uid 없는 구버전 토큰 거부)
+      if (!payload || payload.typ !== 'access' || !payload.uid) {
+        const error = new Error('인증이 필요합니다.') as Error & {
+          data: ChatConnectErrorData;
+        };
+        error.data = { code: 'UNAUTHORIZED' };
+        next(error);
+        return;
+      }
+
+      socket.data.uid = payload.uid;
+      socket.data.displayId = this.chatService.getDisplayId(payload.uid);
+      socket.data.exp = (payload as { exp?: number }).exp;
+      next();
+    });
+  }
+
+  // 미들웨어를 통과한(인증된) 소켓만 여기에 도달
   handleConnection(client: ChatSocket): void {
-    const token = this.extractToken(client);
-    const payload = token ? this.authService.verifyToken(token) : null;
-
-    // typ: 'access'인 토큰만 허용 (로그인 티켓, uid 없는 구버전 토큰 거부)
-    if (!payload || payload.typ !== 'access' || !payload.uid) {
-      client.emit('error', { message: '인증이 필요합니다.' });
-      client.disconnect(true);
-      return;
-    }
-
-    const displayId = this.chatService.getDisplayId(payload.uid);
-    client.data.uid = payload.uid;
-    client.data.displayId = displayId;
+    const { displayId, exp } = client.data;
     void client.join(GLOBAL_ROOM);
 
     // 토큰 만료 시각에 연결 종료 (재연결 시 새 토큰 필요)
-    const exp = (payload as { exp?: number }).exp;
+    // disconnect(false): 앞서 보낸 error 패킷이 전송된 뒤 끊기도록 전송 계층은 유지한 채 종료
     if (exp) {
-      const remainingMs = exp * 1000 - Date.now();
-      const timer = setTimeout(() => {
-        client.emit('error', { message: '토큰이 만료되었습니다.' });
-        client.disconnect(true);
-      }, remainingMs);
+      const timer = setTimeout(
+        () => {
+          client.emit('error', {
+            message: '토큰이 만료되었습니다.',
+            code: 'TOKEN_EXPIRED',
+          });
+          client.disconnect(false);
+        },
+        exp * 1000 - Date.now(),
+      );
       this.expiryTimers.set(client.id, timer);
     }
 
-    client.emit('session', { displayId });
+    client.emit('session', { displayId: displayId as string });
     this.schedulePresenceBroadcast();
   }
 
@@ -92,10 +113,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       clearTimeout(timer);
       this.expiryTimers.delete(client.id);
     }
-    // 인증 실패로 끊긴 소켓은 인원에 포함된 적이 없으므로 제외
-    if (client.data.uid) {
-      this.schedulePresenceBroadcast();
-    }
+    this.schedulePresenceBroadcast();
   }
 
   // 표시 ID는 KST 날짜 기준이므로 자정에 접속 중인 소켓에 새 ID를 다시 알림

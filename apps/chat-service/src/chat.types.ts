@@ -45,11 +45,19 @@ export interface ServerToClientEvents {
   message: (message: ChatMessageItem) => void;
   // 현재 참여 인원 (uid 기준 중복 제거)
   presence: (data: { count: number }) => void;
-  error: (data: { message: string }) => void;
+  // 연결 중 발생하는 오류 (토큰 만료). 직후 서버가 연결을 끊음
+  error: (data: { message: string; code: 'TOKEN_EXPIRED' }) => void;
 }
 
 // 소켓에 저장하는 인증 정보
 export interface ChatSocketData {
   uid: string;
   displayId: string;
+  // 액세스 토큰 만료 시각 (unix seconds)
+  exp?: number;
+}
+
+// handshake 거부 시 connect_error의 err.data
+export interface ChatConnectErrorData {
+  code: 'UNAUTHORIZED';
 }

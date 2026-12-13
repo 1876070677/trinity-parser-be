@@ -25,13 +25,13 @@ export class AuthService {
   }
 
   // 로그인 id → 익명 uid (원문 id는 토큰에 담지 않음)
+  // 학교 서버의 id 대소문자/공백 처리 규칙을 알 수 없으므로 입력값 그대로 사용
   deriveUid(loginId: string): string {
     const secret = process.env.ANON_ID_SECRET;
     if (!secret) {
       throw new Error('ANON_ID_SECRET 환경변수가 설정되지 않았습니다.');
     }
-    const normalized = loginId.trim().toLowerCase();
-    return createHmac('sha256', secret).update(normalized).digest('hex');
+    return createHmac('sha256', secret).update(loginId).digest('hex');
   }
 
   generateLoginTicket(uid: string): string {

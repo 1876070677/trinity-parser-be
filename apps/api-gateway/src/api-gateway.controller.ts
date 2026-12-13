@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { Kafka } from 'kafkajs';
 import { lastValueFrom } from 'rxjs';
 import {
@@ -189,7 +189,7 @@ export class ApiGatewayController {
 
     // uid 티켓은 JS에서 읽을 수 없는 쿠키로만 전달
     res.cookie(LOGIN_TICKET_COOKIE, result.loginTicket, {
-      httpOnly: true,
+      ...this.loginTicketCookieOptions(),
       maxAge: LOGIN_TICKET_TTL_SECONDS * 1000,
     });
 
@@ -216,8 +216,8 @@ export class ApiGatewayController {
       }),
     );
 
-    // 티켓은 1회용
-    res.clearCookie(LOGIN_TICKET_COOKIE);
+    // 브라우저에서 티켓 쿠키 제거 (서버 측 재사용 차단은 없으며, 5분 만료로만 제한됨)
+    res.clearCookie(LOGIN_TICKET_COOKIE, this.loginTicketCookieOptions());
 
     // csrf를 쿠키로 설정
     res.cookie('csrf', result.csrf, { httpOnly: true });
@@ -669,6 +669,15 @@ export class ApiGatewayController {
     }
 
     res.json({ success: result.success });
+  }
+
+  // 로그인 티켓 쿠키 옵션. 운영(HTTPS)에서는 COOKIE_SECURE=true로 HTTPS 전송만 허용
+  private loginTicketCookieOptions(): CookieOptions {
+    return {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.COOKIE_SECURE === 'true',
+    };
   }
 
   // samlRequest, samlResponse, csrf, 로그인 티켓(lt)을 제외한 쿠키 추출

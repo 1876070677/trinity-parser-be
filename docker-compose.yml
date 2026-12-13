@@ -163,6 +163,8 @@ services:
       PORT: 3000
       JWT_SECRET: ${JWT_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN}
+      # 운영은 HTTPS이므로 로그인 티켓 쿠키를 Secure로 설정
+      COOKIE_SECURE: 'true'
     volumes:
       - ${CONTRIBUTOR_IMG_DIR:-/var/trinity/contributor-images}:/app/uploads/contributors
     depends_on:
@@ -179,7 +181,8 @@ services:
     environment:
       KAFKA_BROKER: broker1:29092,broker2:29092,broker3:29092
       JWT_SECRET: ${JWT_SECRET}
-      ANON_ID_SECRET: ${ANON_ID_SECRET}
+      # 미설정 시 배포(compose 실행) 단계에서 바로 실패
+      ANON_ID_SECRET: ${ANON_ID_SECRET:?ANON_ID_SECRET must be set}
     depends_on:
       kafka-init:
         condition: service_completed_successfully
