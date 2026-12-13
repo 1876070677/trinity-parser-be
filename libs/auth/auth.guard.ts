@@ -9,6 +9,7 @@ import { AuthService } from './auth.service';
 
 export interface AuthenticatedRequest extends Request {
   csrf: string;
+  uid?: string;
 }
 
 @Injectable()
@@ -30,6 +31,7 @@ export class AuthGuard implements CanActivate {
 
     // request에 csrf 추가
     request.csrf = payload.csrf;
+    request.uid = payload.uid;
     return true;
   }
 

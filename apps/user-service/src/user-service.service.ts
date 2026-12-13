@@ -74,7 +74,7 @@ export class UserServiceService {
   }
 
   // 2단계: id/password + samlRequest로 SAMLResponse 획득
-  async auth(data: AuthData): Promise<AuthResponse> {
+  async auth(data: AuthData): Promise<Omit<AuthResponse, 'loginTicket'>> {
     const formBody = new URLSearchParams({
       userId: data.id,
       password: data.password,

@@ -106,6 +106,7 @@ services:
     container_name: user-service-dev
     environment:
       KAFKA_BROKER: kafka:29092
+      ANON_ID_SECRET: ${ANON_ID_SECRET:-dev-anon-id-secret}
     volumes:
       - ./apps/user-service:/app/apps/user-service
       - ./libs:/app/libs

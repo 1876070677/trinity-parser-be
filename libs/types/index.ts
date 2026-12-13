@@ -9,6 +9,7 @@ export interface AuthData {
 export interface LoginData {
   samlResponse: string;
   cookies: string[];
+  loginTicket?: string;
 }
 
 export interface LoginFormResponse {
@@ -19,6 +20,7 @@ export interface LoginFormResponse {
 export interface AuthResponse {
   samlResponse: string;
   cookies: string[];
+  loginTicket: string;
 }
 
 export interface LoginResult {

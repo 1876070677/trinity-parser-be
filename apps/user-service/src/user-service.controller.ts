@@ -3,6 +3,7 @@ import { ClientKafka, MessagePattern, Payload } from '@nestjs/microservices';
 import { Kafka } from 'kafkajs';
 import {
   AuthData,
+  AuthResponse,
   LoginData,
   LoginResponse,
   LogoutData,
@@ -70,17 +71,31 @@ export class UserServiceController implements OnModuleInit {
 
   // 2단계: id/password + samlRequest로 SAMLResponse 획득
   @MessagePattern('user.auth')
-  async auth(@Payload() data: AuthData) {
-    return this.userServiceService.auth(data);
+  async auth(@Payload() data: AuthData): Promise<AuthResponse> {
+    const result = await this.userServiceService.auth(data);
+
+    // 학교 인증을 통과한 id로만 uid를 만들고, 3단계까지 서명된 티켓으로 전달
+    const uid = this.authService.deriveUid(data.id);
+    const loginTicket = this.authService.generateLoginTicket(uid);
+
+    return { ...result, loginTicket };
   }
 
   // 3단계: SAMLResponse로 csrf 토큰 획득 + JWT 발급
   @MessagePattern('user.login')
   async login(@Payload() data: LoginData): Promise<LoginResponse> {
+    // 2단계 티켓 검증 (없거나 만료·위조 시 로그인 실패)
+    const uid = data.loginTicket
+      ? this.authService.verifyLoginTicket(data.loginTicket)
+      : null;
+    if (!uid) {
+      throw new Error('로그인 정보가 만료되었습니다. 다시 로그인해주세요.');
+    }
+
     const result = await this.userServiceService.login(data);
 
-    // JWT 토큰 발급 (csrf를 payload에 담음)
-    const accessToken = this.authService.generateToken(result.csrf);
+    // JWT 토큰 발급 (csrf, uid를 payload에 담음)
+    const accessToken = this.authService.generateToken(result.csrf, uid);
 
     // 로그인 성공 시 이벤트 발행 (fire-and-forget)
     this.managementClient.emit('management.loginSuccess', {});

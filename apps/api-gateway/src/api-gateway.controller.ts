@@ -27,7 +27,11 @@ import {
   SubjectInfoResponse,
   GradeResponse,
 } from '@libs/types';
-import { AuthGuard } from '@libs/auth';
+import {
+  AuthGuard,
+  LOGIN_TICKET_COOKIE,
+  LOGIN_TICKET_TTL_SECONDS,
+} from '@libs/auth';
 import { ApiGatewayService } from './api-gateway.service';
 import { ManagementAuthGuard } from './guards/management-auth.guard';
 import {
@@ -183,6 +187,12 @@ export class ApiGatewayController {
     // 학교 서버 쿠키들을 우리 도메인으로 재설정
     this.setSchoolCookies(res, result.cookies);
 
+    // uid 티켓은 JS에서 읽을 수 없는 쿠키로만 전달
+    res.cookie(LOGIN_TICKET_COOKIE, result.loginTicket, {
+      httpOnly: true,
+      maxAge: LOGIN_TICKET_TTL_SECONDS * 1000,
+    });
+
     // samlResponse를 body로 반환
     res.json({ success: true, samlResponse: result.samlResponse });
   }
@@ -202,8 +212,12 @@ export class ApiGatewayController {
       this.userClient.send<LoginResponse>('user.login', {
         samlResponse: body.samlResponse,
         cookies,
+        loginTicket: reqCookies[LOGIN_TICKET_COOKIE],
       }),
     );
+
+    // 티켓은 1회용
+    res.clearCookie(LOGIN_TICKET_COOKIE);
 
     // csrf를 쿠키로 설정
     res.cookie('csrf', result.csrf, { httpOnly: true });
@@ -657,9 +671,14 @@ export class ApiGatewayController {
     res.json({ success: result.success });
   }
 
-  // samlRequest, samlResponse, csrf를 제외한 쿠키 추출
+  // samlRequest, samlResponse, csrf, 로그인 티켓(lt)을 제외한 쿠키 추출
   private extractSchoolCookies(cookies: Record<string, string>): string[] {
-    const excludeNames = ['samlRequest', 'samlResponse', 'csrf'];
+    const excludeNames = [
+      'samlRequest',
+      'samlResponse',
+      'csrf',
+      LOGIN_TICKET_COOKIE,
+    ];
     return Object.entries(cookies)
       .filter(([name]) => !excludeNames.includes(name))
       .map(([name, value]) => `${name}=${value}`);
