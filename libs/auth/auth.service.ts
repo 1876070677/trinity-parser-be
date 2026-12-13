@@ -11,7 +11,7 @@ export class AuthService {
   constructor(private readonly jwtService: JwtService) {}
 
   generateToken(csrf: string, uid: string): string {
-    const payload: JwtPayload = { csrf, uid };
+    const payload: JwtPayload = { typ: 'access', csrf, uid };
     return this.jwtService.sign(payload);
   }
 

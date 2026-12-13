@@ -216,3 +216,35 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+
+  chat-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        APP_NAME: chat-service
+    container_name: chat-service-dev
+    ports:
+      - "3002:3000"
+    environment:
+      PORT: 3000
+      CHAT_RETENTION_DAYS: 7
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: trinity
+    volumes:
+      - ./apps/chat-service:/app/apps/chat-service
+      - ./libs:/app/libs
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./tsconfig.build.json:/app/tsconfig.build.json
+      - ./nest-cli.json:/app/nest-cli.json
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
